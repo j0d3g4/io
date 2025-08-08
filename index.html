@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Sombras que nunca se van</title>
+<link href="https://fonts.googleapis.com/css2?family=Crimson+Text:ital@1&display=swap" rel="stylesheet" />
+<style>
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: #0b0c0f;
+    color: #ddd;
+    font-family: 'Crimson Text', serif;
+    overflow: hidden;
+    position: relative;
+  }
+  canvas#fog, canvas#rain, canvas#lightning {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    pointer-events: none;
+  }
+  canvas#fog { z-index: 0; }
+  canvas#rain { z-index: 1; }
+  canvas#lightning { z-index: 4; }
+
+  .content {
+    position: relative;
+    z-index: 10;
+    max-width: 900px;
+    margin: 60px auto;
+    text-align: center;
+    padding: 20px;
+  }
+  h1 {
+    color: #b33a3a;
+    font-size: 3em;
+    margin-bottom: 20px;
+    text-shadow: 0 0 12px #440000;
+    font-style: italic;
+    user-select: none;
+  }
+  button.button {
+    padding: 12px 30px;
+    margin: 10px 5px;
+    border: none;
+    border-radius: 6px;
+    background-color: #222;
+    color: white;
+    font-size: 1.1em;
+    cursor: pointer;
+    user-select: none;
+    transition: background-color 0.3s ease;
+  }
+  button.button:hover {
+    background-color: #333;
+  }
+  .quote-frame, .poem-box {
+    background: rgba(20,20,20,0.9);
+    border: 1px solid #444;
+    border-radius: 10px;
+    margin: 30px auto;
+    padding: 30px;
+    font-size: 1.6em;
+    line-height: 1.6em;
+    cursor: pointer;
+    user-select: none;
+    box-shadow: 0 0 20px rgba(255,255,255,0.05);
+    min-height: 130px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background-color 0.5s ease, box-shadow 0.5s ease;
+    color: #eee;
+  }
+  .quote-frame:hover, .poem-box:hover {
+    box-shadow: 0 0 40px rgba(255, 255, 255, 0.2);
+    background-color: rgba(35, 35, 35, 0.95);
+  }
+  .active-flash {
+    animation: flashBG 0.6s ease forwards;
+  }
+  @keyframes flashBG {
+    0% { background-color: rgba(200, 20, 20, 0.9); box-shadow: 0 0 40px rgba(255, 80, 80, 0.7);}
+    100% { background-color: rgba(20,20,20,0.9); box-shadow: 0 0 20px rgba(255,255,255,0.05);}
+  }
+  .final-line {
+    margin-top: 60px;
+    font-size: 0.6em;
+    color: #4a1a1a;
+    font-family: 'Courier New', Courier, monospace;
+    opacity: 0.15;
+    user-select: none;
+    font-style: normal;
+  }
+  .bleed-flash {
+    animation: bleedFlash 0.3s ease forwards;
+  }
+  @keyframes bleedFlash {
+    0% { background-color: rgba(180, 0, 0, 0.6); }
+    100% { background-color: transparent; }
+  }
+
+  /* NUEVO: cuadro en esquina superior derecha */
+  #helpBox {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    background: rgba(179, 58, 58, 0.85);
+    color: white;
+    padding: 12px 18px;
+    font-size: 1.1em;
+    font-family: 'Crimson Text', serif;
+    border-radius: 8px;
+    box-shadow: 0 0 15px rgba(179, 58, 58, 0.8);
+    cursor: pointer;
+    user-select: none;
+    z-index: 20;
+    max-width: 180px;
+    text-align: center;
+    transition: background-color 0.3s ease, box-shadow 0.3s ease;
+  }
+  #helpBox:hover {
+    background: rgba(220, 70, 70, 0.95);
+    box-shadow: 0 0 25px rgba(220, 70, 70, 1);
+  }
+</style>
+</head>
+<body>
+
+<canvas id="fog"></canvas>
+<canvas id="rain"></canvas>
+<canvas id="lightning"></canvas>
+
+<audio id="music" loop>
+  <source src="https://www.dropbox.com/scl/fi/6i9drq7x3ewq1pl85mt3n/dark-melancholy.mp3?rlkey=59thz2dr6ub9lwpsl19l7cbeo&raw=1" type="audio/mpeg" />
+</audio>
+<audio id="rainSound" loop>
+  <source src="https://www.dropbox.com/scl/fi/lcvl0uyak8jsc2yep24e9/rain.mp3?rlkey=qxotm1lxorw6yz8z6u6m6gu4c&raw=1" type="audio/mpeg" />
+</audio>
+
+<div class="content">
+  <h1>Sombras que nunca se van</h1>
+  <button class="button" id="audioBtn">Reproducir Música & Lluvia</button>
+
+  <div class="quote-frame" id="quoteFrame" tabindex="0">Clic para leer pensamientos rotos.</div>
+
+  <div class="poem-box" id="poemBox" tabindex="0">Clic para leer un poema oscuro.</div>
+
+  <div class="final-line">no creo que pase de este año.</div>
+</div>
+
+<!-- NUEVO: cuadro en la esquina superior derecha -->
+<div id="helpBox" tabindex="0" title="Haz clic para mostrar mensaje">Necesito un brazo</div>
+
+<script>
+  const music = document.getElementById("music");
+  const rainSound = document.getElementById("rainSound");
+  const audioBtn = document.getElementById("audioBtn");
+  let playing = false;
+
+  audioBtn.addEventListener('click', () => {
+    if (!playing) {
+      music.play().catch(() => {});
+      rainSound.play().catch(() => {});
+      audioBtn.textContent = "Pausar Música & Lluvia";
+    } else {
+      music.pause();
+      rainSound.pause();
+      audioBtn.textContent = "Reproducir Música & Lluvia";
+    }
+    playing = !playing;
+  });
+
+  // Textos
+  const phrases = [
+    "Me cansé de luchar con lo que siento y fingir que estoy bien.",
+    "La noche me entiende, el día me juzga.",
+    "Estoy tan roto que hasta el silencio duele.",
+    "No me duele estar solo, me duele haber confiado.",
+    "A veces desaparecer suena como descanso.",
+    "No pido ayuda porque ya no sé cómo hablar.",
+    "La tristeza me abraza más fuerte que nadie.",
+    "No me estoy rindiendo, solo me estoy cansando.",
+    "Es difícil respirar cuando cargas con todo por dentro.",
+    "¿Alguna vez has sentido que ya no perteneces aquí?",
+    "Quiero dormir un año entero.",
+    "Mi corazón ya no late, solo soporta.",
+    "No sé quién soy, y ya no me importa.",
+    "No fue un mal día, fue una vida difícil.",
+    "He aprendido a sonreír con los ojos llorosos.",
+    "Si me ves callado, estoy gritando por dentro.",
+    "Mi alma pesa más que mi cuerpo.",
+    "Cada recuerdo es un cuchillo más.",
+    "Me estoy borrando poco a poco.",
+    "¿Y si ya no quiero seguir fingiendo?",
+    "Prefiero la oscuridad, al menos allí no se nota que lloro.",
+    "No tengo miedo de morir, tengo miedo de seguir igual."
+  ];
+
+  const poems = [
+    `Muero un poco cada vez que callo lo que siento.
+Y tú no ves la herida porque sangra en silencio.`,
+
+    `Los días pesan como cadenas invisibles,
+las noches me arrastran sin compasión.
+No queda fe, sólo costumbre de dolor.`,
+
+    `Ya no busco salida, sólo un rincón donde rendirme
+y que el mundo me olvide en paz.`,
+
+    `Cuando la sombra se alarga,
+el alma se hace pequeña,
+los sueños se vuelven cadenas,
+y el tiempo, una lenta condena.`,
+
+    `Mis lágrimas se esconden,
+bajo un manto de silencio,
+el frío me abraza fuerte,
+y el miedo es el único dueño.`
+  ];
+
+  async function typeText(element, text, delay = 40) {
+    element.textContent = '';
+    for (let i = 0; i < text.length; i++) {
+      element.textContent += text.charAt(i);
+      await new Promise(r => setTimeout(r, delay));
+    }
+  }
+
+  const quoteFrame = document.getElementById("quoteFrame");
+  quoteFrame.addEventListener('click', async () => {
+    quoteFrame.classList.add('active-flash');
+    const phrase = phrases[Math.floor(Math.random() * phrases.length)];
+    await typeText(quoteFrame, phrase);
+    setTimeout(() => quoteFrame.classList.remove('active-flash'), 600);
+  });
+
+  const poemBox = document.getElementById("poemBox");
+  poemBox.addEventListener('click', async () => {
+    poemBox.classList.add('active-flash');
+    const poem = poems[Math.floor(Math.random() * poems.length)];
+    await typeText(poemBox, poem);
+    setTimeout(() => poemBox.classList.remove('active-flash'), 600);
+  });
+
+  // Sangrado en toda la pantalla cuando se hace clic
+  function triggerBleedFlash() {
+    document.body.classList.add('bleed-flash');
+    setTimeout(() => {
+      document.body.classList.remove('bleed-flash');
+    }, 300);
+  }
+  document.body.addEventListener('click', (e) => {
+    if(e.target !== quoteFrame && e.target !== poemBox && e.target !== audioBtn && e.target !== helpBox) {
+      triggerBleedFlash();
+    }
+  });
+  quoteFrame.addEventListener('click', triggerBleedFlash);
+  poemBox.addEventListener('click', triggerBleedFlash);
+
+  // --- CANVAS LLUVIA MÁS REALISTA ---
+  const rainCanvas = document.getElementById("rain");
+  const rainCtx = rainCanvas.getContext("2d");
+
+  function resizeCanvas() {
+    rainCanvas.width = window.innerWidth;
+    rainCanvas.height = window.innerHeight;
+  }
+  resizeCanvas();
+  window.addEventListener("resize", resizeCanvas);
+
+  class RainDrop {
+    constructor() {
+      this.reset();
+    }
+    reset() {
+      this.x = Math.random() * rainCanvas.width;
+      this.y = Math.random() * rainCanvas.height;
+      this.length = 10 + Math.random() * 20;
+      this.speed = 6 + Math.random() * 10;
+      this.width = 1 + Math.random() * 1.5;
+      this.opacity = 0.2 + Math.random() * 0.4;
+      this.wind = (Math.random() - 0.5) * 1.5; // pequeña desviación horizontal
+    }
+    update() {
+      this.x += this.wind;
+      this.y += this.speed;
+      if (this.y > rainCanvas.height) {
+        this.reset();
+        this.y = 0;
+        this.x = Math.random() * rainCanvas.width;
+      }
+      if (this.x > rainCanvas.width) this.x = 0;
+      if (this.x < 0) this.x = rainCanvas.width;
+    }
+    draw() {
+      // Efecto estela (línea con gradiente)
+      const grad = rainCtx.createLinearGradient(this.x, this.y, this.x - this.wind * 5, this.y - this.length);
+      grad.addColorStop(0, `rgba(200, 200, 255, ${this.opacity})`);
+      grad.addColorStop(1, `rgba(200, 200, 255, 0)`);
+      rainCtx.strokeStyle = grad;
+      rainCtx.lineWidth = this.width;
+      rainCtx.beginPath();
+      rainCtx.moveTo(this.x, this.y);
+      rainCtx.lineTo(this.x - this.wind * 5, this.y - this.length);
+      rainCtx.stroke();
+    }
+  }
+
+  let rainDrops = [];
+  for (let i = 0; i < 350; i++) {
+    rainDrops.push(new RainDrop());
+  }
+
+  function rainLoop() {
+    rainCtx.clearRect(0, 0, rainCanvas.width, rainCanvas.height);
+    for (let drop of rainDrops) {
+      drop.update();
+      drop.draw();
+    }
+    requestAnimationFrame(rainLoop);
+  }
+  rainLoop();
+
+  // --- NIEBLA ---
+  const fogCanvas = document.getElementById("fog");
+  const fogCtx = fogCanvas.getContext("2d");
+
+  function resizeFog() {
+    fogCanvas.width = window.innerWidth;
+    fogCanvas.height = window.innerHeight;
+  }
+  resizeFog();
+  window.addEventListener("resize", resizeFog);
+
+  class FogParticle {
+    constructor() {
+      this.reset();
+    }
+    reset() {
+      this.x = Math.random() * fogCanvas.width;
+      this.y = Math.random() * fogCanvas.height;
+      this.size = 80 + Math.random() * 100;
+      this.speed = 0.3 + Math.random() * 0.4;
+      this.opacity = 0.15 + Math.random() * 0.1;
+      this.direction = Math.random() < 0.5 ? -1 : 1;
+    }
+    update() {
+      this.x += this.speed * this.direction * 0.5;
+      if (this.x < -this.size) this.x = fogCanvas.width + this.size;
+      if (this.x > fogCanvas.width + this.size) this.x = -this.size;
+    }
+    draw() {
+      const grad = fogCtx.createRadialGradient(this.x, this.y, this.size * 0.5, this.x, this.y, this.size);
+      grad.addColorStop(0, `rgba(200, 200, 200, ${this.opacity})`);
+      grad.addColorStop(1, 'rgba(200, 200, 200, 0)');
+      fogCtx.fillStyle = grad;
+      fogCtx.beginPath();
+      fogCtx.ellipse(this.x, this.y, this.size * 1.3, this.size * 0.8, 0, 0, Math.PI * 2);
+      fogCtx.fill();
+    }
+  }
+
+  let fogParticles = [];
+  for (let i = 0; i < 15; i++) {
+    fogParticles.push(new FogParticle());
+  }
+
+  function fogLoop() {
+    fogCtx.clearRect(0, 0, fogCanvas.width, fogCanvas.height);
+    for (let p of fogParticles) {
+      p.update();
+      p.draw();
+    }
+    requestAnimationFrame(fogLoop);
+  }
+  fogLoop();
+
+  // --- RELÁMPAGOS ---
+  const lightningCanvas = document.getElementById("lightning");
+  const lightningCtx = lightningCanvas.getContext("2d");
+
+  function resizeLightning() {
+    lightningCanvas.width = window.innerWidth;
+    lightningCanvas.height = window.innerHeight;
+  }
+  resizeLightning();
+  window.addEventListener("resize", resizeLightning);
+
+  function lightningFlash() {
+    lightningCtx.clearRect(0, 0, lightningCanvas.width, lightningCanvas.height);
+    if (Math.random() < 0.01) {
+      lightningCtx.fillStyle = 'rgba(255,255,255,0.7)';
+      lightningCtx.fillRect(0, 0, lightningCanvas.width, lightningCanvas.height);
+      setTimeout(() => {
+        lightningCtx.clearRect(0, 0, lightningCanvas.width, lightningCanvas.height);
+      }, 100);
+    }
+    requestAnimationFrame(lightningFlash);
+  }
+  lightningFlash();
+
+  // NUEVO: interacción con cuadro superior derecho
+  const helpBox = document.getElementById('helpBox');
+  helpBox.addEventListener('click', () => {
+    alert('¿Necesitas ayuda? Estoy aquí para ti.');
+  });
+</script>
+
+</body>
+</html>
